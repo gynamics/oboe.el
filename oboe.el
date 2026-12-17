@@ -199,8 +199,9 @@ COUNTER is the accumulated value of buffers.")
    (t (error "%S is not a valid buffer or buffer name" buffer-or-name))))
 
 (defcustom oboe-default-display-method
-  'switch-to-buffer
-  "Default method to display newly created oboe buffer."
+  'pop-to-buffer
+  "Default method to display newly created oboe buffer.
+The default behavior is display buffer and focus."
   :type 'function
   :group 'oboe)
 
@@ -342,9 +343,9 @@ config name registered in `oboe-config-alist' or a config plist."
          (cf (cond (ac (cons :name ac))
                    ((plistp config) config)
                    (t (error "Invalid config %s" config))))
-         (buffer (oboe-make-buffer cf)))
-    (oboe-display-buffer buffer)
-    buffer))
+         (buf (oboe-make-buffer cf)))
+    (oboe-display-buffer buf)
+    buf))
 
 ;;;###autoload
 (defun oboe-recall (config)
@@ -447,25 +448,23 @@ PIPE-BUF should be an oboe buffer, CONFIG is its configuration."
   "Set up keybindings in PIPE-BUF for a oboe pipe.
 CTXT-BUF, PIPE-BUF, COMMAND and CONFIG are provided to `oboe-pipe-commit'."
   (with-current-buffer pipe-buf
-    (setq-local header-line-format
-                (concat
-                 (format "Command: %s " (propertize (help-fns-function-name command)
-                                                    'face font-lock-function-name-face))
-                 "Commit: " (propertize oboe-pipe-commit-keybinding 'face 'highlight)
-                 " Abort: " (propertize oboe-pipe-abort-keybinding 'face 'highlight)
-                 " Reselect: " (propertize oboe-pipe-reset-keybinding 'face 'highlight)))
-    (keymap-local-set oboe-pipe-commit-keybinding
-                      (lambda ()
-                        (interactive)
-                        (oboe-pipe-commit command ctxt-buf pipe-buf config)))
-    (keymap-local-set oboe-pipe-abort-keybinding
-                      (lambda ()
-                        (interactive)
-                        (kill-buffer pipe-buf)))
-    (keymap-local-set oboe-pipe-reset-keybinding
-                      (lambda (new-cmd)
-                        (interactive "CReselect command: ")
-                        (setq command new-cmd)))
+    (setq-local
+     header-line-format
+     (concat
+      (format "Command: %s " (propertize (help-fns-function-name command)
+                                         'face font-lock-function-name-face))
+      "Commit: " (propertize oboe-pipe-commit-keybinding 'face 'highlight)
+      " Abort: " (propertize oboe-pipe-abort-keybinding 'face 'highlight)
+      " Reselect: " (propertize oboe-pipe-reset-keybinding 'face 'highlight)))
+    (keymap-local-set
+     oboe-pipe-commit-keybinding
+     (lambda () (interactive) (oboe-pipe-commit command ctxt-buf pipe-buf config)))
+    (keymap-local-set
+     oboe-pipe-abort-keybinding
+     (lambda () (interactive) (kill-buffer pipe-buf)))
+    (keymap-local-set
+     oboe-pipe-reset-keybinding
+     (lambda (new-cmd) (interactive "CReselect command: ") (setq command new-cmd)))
     pipe-buf))
 
 ;;;###autoload
@@ -527,7 +526,10 @@ the same function prototype as `insert-buffer-substring'."
                    (remove-text-properties start end props)))
                (delete-overlay ov)
                (setq oboe-blow--lifted-ovs
-                     (assq-delete-all key oboe-blow--lifted-ovs)))))))
+                     (assq-delete-all key oboe-blow--lifted-ovs)))))
+         (let ((w (get-buffer-window buf)))
+           (when (window-live-p w)
+             (select-window w)))))
      0 t)))
 
 (defun oboe-blow-project (buf &optional projecter)

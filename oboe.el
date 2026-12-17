@@ -2,7 +2,7 @@
 
 ;; Author: gynamics
 ;; Maintainer: gynamics <gynamics@coldbench.top>
-;; Package-Version: 2.3
+;; Package-Version: 2.4
 ;; Package-Requires: ((emacs "30.1"))
 ;; URL: https://github.com/gynamics/oboe.el
 ;; Keywords: convenience
@@ -150,6 +150,9 @@ its text representation to current buffer.  Its default value is
 :project : A function to extract a value from current buffer, used by
 `oboe-pipe'.  By default it uses `list'.
 
+:name : A string which is used for creating oboe buffer name.
+If it is not provided, use symbol name of buffer class.
+
 These keys are just fine to construct a simple preset to make the
 whole system work.  You may extend this with your own loader
 functions, everything in elisp as your wish."
@@ -173,7 +176,7 @@ COUNTER is the accumulated value of buffers.")
   (cond
    ((or (bufferp buffer-or-name)
         (stringp buffer-or-name))
-    (let ((class (plist-get config :name))
+    (let ((class (plist-get config :class))
           (buf (get-buffer buffer-or-name)))
       ;; register buffer to buffer list of this class
       (let ((buffers
@@ -212,7 +215,8 @@ BUFFER must be a valid oboe buffer."
           (or (alist-get
                (gethash (or buffer (error "Invalid buffer!"))
                         oboe--buffers)
-               oboe-config-alist)))
+               oboe-config-alist)
+              (buffer-local-value 'oboe--private-config buffer)))
          (display-method
           (or (plist-get config :display)
               oboe-default-display-method
@@ -224,14 +228,16 @@ BUFFER must be a valid oboe buffer."
 
 We use an accumulator counter to assign unique value for temporary buffers.
 Theoretically it won't overflow for normal usage."
-  (let* ((class (plist-get config :name))
+  (let* ((class (plist-get config :class))
          (buffers (or (gethash class oboe--classes)
                       (puthash class (list 0) oboe--classes))))
     ;; update accumulator to make sure buffer id never repeats
     (puthash class (cons (1+ (car buffers)) (cdr buffers))
              oboe--classes)
     ;; use old id before update
-    (format "*oboe:%s<%d>*" (symbol-name class) (car buffers))))
+    (format "*oboe:%s<%d>*"
+            (or (plist-get config :name) (symbol-name class))
+            (car buffers))))
 
 (defcustom oboe-delete-temp-file-on-kill t
   "Whether delete associated temp file when kill a oboe buffer."
@@ -274,9 +280,12 @@ Theoretically it won't overflow for normal usage."
         (add-hook 'kill-buffer-hook
                   (lambda () (delete-file (buffer-file-name)))
                   0 t)
-        (setq-local kill-buffer-query-functions nil))
-      (oboe-register-buffer config buf)
-      (oboe-load config buf))))
+        (setq-local kill-buffer-query-functions nil)))
+    (oboe-register-buffer config buf)
+    (oboe-load config buf)
+    ;; keep a reference to its config; must after `oboe-load'
+    (set-buffer-local-toplevel-value 'oboe--private-config config buf)
+    buf))
 
 (defun oboe-find-last-buffer (&optional config)
   "Find the last buried buffer with CONFIG.
@@ -284,7 +293,7 @@ Theoretically it won't overflow for normal usage."
 If CONFIG is nil, find one from all oboe buffers."
   (let ((matches
          (or (and config
-                  (cdr (gethash (plist-get config :name) oboe--classes)))
+                  (cdr (gethash (plist-get config :class) oboe--classes)))
              (hash-table-keys oboe--buffers)))
         (buffers (cdr (buffer-list)))
         (found nil))
@@ -340,7 +349,7 @@ config name registered in `oboe-config-alist' or a config plist."
    (list (oboe-read-config
           "Create a temporary buffer with config: ")))
   (let* ((ac (assoc config oboe-config-alist))
-         (cf (cond (ac (cons :name ac))
+         (cf (cond (ac (cons :class ac))
                    ((plistp config) config)
                    (t (error "Invalid config %s" config))))
          (buf (oboe-make-buffer cf)))
@@ -362,7 +371,7 @@ be a symbol for the config name registed in `oboe-config-alist'."
   (oboe-recall-buffer
    (and config
         (if-let* ((config (assoc config oboe-config-alist)))
-            (cons :name config)
+            (cons :class config)
           (error "Unknown config name %s" config)))))
 
 (defcustom oboe-default-lift-method
@@ -488,30 +497,33 @@ CONFIG is provided to `oboe-new'."
         (list (region-beginning) (region-end))
       (list (point) (point)))))
 
-(defun oboe-blow-lift (buf &optional lifter)
+(defun oboe-blow-lift (buf &optional transformer capturer)
   "Guard and record region in buffer BUF.
-An optional LIFTER may be provided for transforming text, it should has
-the same function prototype as `insert-buffer-substring'."
+An optional TRANSFORMER may be provided for transforming text, it should
+have the same function prototype as `insert-buffer-substring'.
+An optional CAPTURER may be provided for capturing text region, it
+should have the same function prototype as `oboe-blow-capture-region'."
   (let ((key (current-buffer))
-        (region (oboe-blow-capture-region buf))
         (props '(read-only t rear-nonsticky t))
-        (lifter (or lifter 'insert-buffer-substring)))
-    (apply lifter buf region)
-    (with-current-buffer buf
-      (defvar oboe-blow--lifted-ovs nil)
-      (when-let* ((ov (apply #'make-overlay (append region (list nil t)))))
-        (overlay-put ov 'face 'region)
-        (overlay-put ov 'keymap
-                     (let ((keymap (make-sparse-keymap))
-                           (f (lambda ()
-                                (interactive)
-                                (oboe-display-buffer key))))
-                       (keymap-set keymap "RET" f)
-                       (keymap-set keymap "<mouse-1>" f)
-                       keymap))
-        (setf (alist-get key oboe-blow--lifted-ovs) ov)
-        (with-silent-modifications
-          (apply #'add-text-properties (append region (list props))))))
+        (capturer (or capturer #'oboe-blow-capture-region))
+        (transformer (or transformer #'insert-buffer-substring)))
+    (let ((region (funcall capturer buf)))
+      (apply transformer buf region)
+      (with-current-buffer buf
+        (defvar oboe-blow--lifted-ovs nil)
+        (when-let* ((ov (apply #'make-overlay (append region (list nil t)))))
+          (overlay-put ov 'face 'region)
+          (overlay-put ov 'keymap
+                       (let ((keymap (make-sparse-keymap))
+                             (f (lambda ()
+                                  (interactive)
+                                  (oboe-display-buffer key))))
+                         (keymap-set keymap "RET" f)
+                         (keymap-set keymap "<mouse-1>" f)
+                         keymap))
+          (setf (alist-get key oboe-blow--lifted-ovs) ov)
+          (with-silent-modifications
+            (apply #'add-text-properties (append region (list props)))))))
     (add-hook
      'kill-buffer-hook
      (lambda ()
@@ -527,25 +539,29 @@ the same function prototype as `insert-buffer-substring'."
                (delete-overlay ov)
                (setq oboe-blow--lifted-ovs
                      (assq-delete-all key oboe-blow--lifted-ovs)))))
-         (let ((w (get-buffer-window buf)))
+         (let ((cw (get-buffer-window))
+               (w (get-buffer-window buf)))
+           (when (and (window-live-p cw)
+                      (null (window-prev-buffers cw)))
+             (delete-window cw))
            (when (window-live-p w)
              (select-window w)))))
      0 t)))
 
-(defun oboe-blow-project (buf &optional projecter)
+(defun oboe-blow-project (buf &optional transformer)
   "Replace lifted region in current buffer with content of BUF.
-An optional PROJECTER may be provided for transforming text, it should
+An optional TRANSFORMER may be provided for transforming text, it should
 has the same function prototype as `insert-buffer'"
   (when-let* ((ovs (buffer-local-value
                     'oboe-blow--lifted-ovs (current-buffer)))
               (ov (alist-get buf ovs)))
     (let ((inhibit-read-only t)
           (start (overlay-start ov))
-          (projecter (or projecter 'insert-buffer)))
+          (transformer (or transformer 'insert-buffer)))
       (delete-region start (overlay-end ov))
       (save-excursion
         (goto-char start)
-        (funcall projecter buf))
+        (funcall transformer buf))
       (list buf))))
 
 ;;;###autoload
@@ -563,7 +579,7 @@ If double `C-u' prefix is given, prompt for COMMAND, default `ignore'."
         (read-command "Command: " 'ignore)
       'ignore)
     (unless current-prefix-arg
-      `(:name blow :major ,major-mode :lift oboe-blow-lift :project oboe-blow-project))))
+      `(:class blow :major ,major-mode :lift oboe-blow-lift :project oboe-blow-project))))
   (let ((ctxt (current-buffer)))
     (oboe-pipe-setup command ctxt (oboe-lift (list ctxt) config) config)))
 

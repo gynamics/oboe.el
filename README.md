@@ -5,6 +5,7 @@
 A simple Emacs temporary buffer management framework.
 
 ## About
+
 Emacs has `*scratch*` buffer for temporary elisp scripting.  However,
 sometimes you may want to get a temporary buffer with some other
 specific configuration to do something immediately.  That is not
@@ -47,7 +48,9 @@ Now oboe is also available on MELPA, you can install it with
 ```
 
 ## Usage
+
 Currently we have these commands:
+
 - `oboe-new` creates a new temporary buffer.
 - `oboe-recall` brings back a temporary buffer.
 - `oboe-lift` lifts content from multiple buffers.
@@ -64,6 +67,7 @@ differences are:
 - `edit-indirect` use `edit-indirect-guess-mode-function` for guessing the major
   mode for indirect edit, `oboe-blow` don't have such a guess function, but
   allow you to select oboe config interactively with a `C-u` prefix.
+
 - `oboe-blow` is built on `oboe-pipe`, which support filtering after edition and
   recursive context. You can blow upon blow, all contexts are recorded by
   buffers.  You can even print a backtrace or buffer tree by doing an DFS on
@@ -89,8 +93,8 @@ You can add a new class `scratch` by:
 (add-to-list 'oboe-config-alist
              `(scratch
                :major emacs-lisp-mode
-               :assoc-file ,(concat (user-emacs-directory) "scratch-persistent"))
-             ))
+               :assoc-file ,(concat (user-emacs-directory)
+                                    "scratch-persistent"))))
 
 ;; `:assoc-file' makes a weak association
 ;; create that associated file first if it does not exist yet
@@ -103,8 +107,8 @@ will be associated to file `~/.config/emacs/scratch-persistent`.
 
 `oboe-config-alist` is a custom variable which can be customized.  You
 can alter its initial value with `custom-set-variables`.  It use the
-value of `:name` as key for association, so you don't need to specify
-`:name` for items added to `oboe-config-alist`, but put its value at
+value of `:class` as key for association, so you don't need to specify
+`:class` for items added to `oboe-config-alist`, but put its value at
 the front of this item.
 
 I have implemented these keys:
@@ -154,10 +158,9 @@ I have implemented these keys:
 
   ``` emacs-lisp
   ;; how `oboe-pipe' works
-  (apply (read-command)            ;; => 1. select cmd ===> 4. call cmd
-         (funcall (plist-get config :project)         ;; => 3. convert format
-                  (get-buffer *temporary buffer<X>*)  ;; => 2. edit tmp buffer
-                  ))
+  (apply (read-command)             ;; => 1. select cmd ===> 4. call cmd
+         (funcall (plist-get config :project)          ;; => 3. convert format
+                  (get-buffer *temporary buffer<X>*))) ;; => 2. edit tmp buffer
   ```
 
   You can think this method as the `return` monad for lifting the
@@ -210,41 +213,40 @@ objects rather than buffers.  Buffer is the true object of Emacs.
 
 ## Hints
 
-`oboe.el` can be more powerful than you can imagine, because it is a
-framework that helps constructing visible buffer-based workflow.  It
-is a way to think rather than a method to implement.
+`oboe.el` can be more powerful than you can imagine, because it is a framework
+that helps constructing visible buffer-based workflow.  It is a way to think
+rather than a method to implement.
 
-- Manage buffers that are not created by `oboe-new`: You may associate
-  it with an empty oboe config with `oboe-register-buffer`, then you
-  can manage it with `oboe-menu` and `oboe-recall`.
+- Manage buffers that are not created by `oboe-new`: You may associate it with
+  an empty oboe config with `oboe-register-buffer`, then you can manage it with
+  `oboe-menu` and `oboe-recall`.
 
-- Register buffer: Since buffer is the unit of data in Emacs, you can
-  save any configurations into an oboe buffer by customizing `:major`
-  method, since it is just a callback function that does not have to
-  be a true major mode.  You can also recover the stored configuration
-  by customizing `:revive` method.  This trick is just like using
-  registers, but you can edit them explicitly in buffers.
+- Register buffer: Since buffer is the unit of data in Emacs, you can save any
+  configurations into an oboe buffer by customizing `:major` method, since it is
+  just a callback function that does not have to be a true major mode.  You can
+  also recover the stored configuration by customizing `:revive` method.  This
+  trick is just like using registers, but you can edit them explicitly in
+  buffers.
 
-- Virtual buffer: You can create a configuration that does not create
-  any actual buffer by tweaking `:create` method, you may use this
-  trick to recover a buffer configuration on an existing buffer.
+- Virtual buffer: You can create a configuration that does not create any actual
+  buffer by tweaking `:create` method, you may use this trick to recover a
+  buffer configuration on an existing buffer.
 
-- Temporary configuration: If you want to use `oboe.el` as a library
-  in your code, you may encounter cases that you want to create an
-  oboe buffer with `oboe-new` but you don't want to register that
-  configuration to `oboe-config-alist`.  In this case, you can simply
-  provide `oboe-new` with a full plist with `:name` as configuration,
-  e. g.
+- Temporary configuration: If you want to use `oboe.el` as a library in your
+  code, you may encounter cases that you want to create an oboe buffer with
+  `oboe-new` but you don't want to register that configuration to
+  `oboe-config-alist`.  In this case, you can simply provide `oboe-new` with a
+  full plist with `:class` as configuration, e. g.
 
   ```emacs-lisp
-  (oboe-new '(:name myconfig :major my-initialization-func))
+  (oboe-new '(:class myconfig :major my-initialization-func))
   ```
 
-  `myconfig` here can still be used for buffer filtering in
-  `oboe-menu`, but it will not appear in completion.
+  `myconfig` here can still be used for buffer filtering in `oboe-menu`, but it
+  will not appear in completion.
 
-- EPC: You can build a buffer-based Edit-Print Chain with `oboe-pipe`,
-  the bellend function may be like this:
+- EPC: You can build a buffer-based Edit-Print Chain with `oboe-pipe`, the
+  bellend function may be like this:
 
   ```emacs-lisp
   (add-to-list 'oboe-config-alist
@@ -254,7 +256,7 @@ is a way to think rather than a method to implement.
     (interactive "Bbuffer: ")
     (oboe-pipe
      #'my-oboe-chain
-     `(:name my-epc-tail
+     `(:class my-epc-tail
        :major ,(lambda () (my-init-with buf) (my-edit-mode)))))
   ```
 
@@ -299,7 +301,7 @@ is a way to think rather than a method to implement.
      (list (oboe-read-config
             "Create a temporary buffer with tweaked config: ")))
     (oboe-pipe #'oboe-new
-               '(:name elisp :major emacs-lisp-mode
+               '(:class elisp :major emacs-lisp-mode
                  :lift (lambda (buf) (pp config buf))
                  :project (lambda (buf) (list (read buf))))))
   ```
@@ -311,7 +313,7 @@ is a way to think rather than a method to implement.
     "VAR can be any sexp that can be accepted by `setf'."
     (interactive "xEdit variable: ")
     (oboe-pipe (lambda (value) (eval `(setf ,var ,value)))
-               '(:name elisp :major emacs-lisp-mode
+               '(:class elisp :major emacs-lisp-mode
                  :lift (lambda (buf) (pp var buf))
                  :project (lambda (buf) (list (read buf))))))
   ```
@@ -323,6 +325,11 @@ is a way to think rather than a method to implement.
   `oboe-blow-project`
 
   ```emacs-lisp
+  (defun my-taker (buf)
+    (with-current-buffer buf
+      (when-let* ((obj (my-parse-obj (point) 'SOME-OBJ)))
+        (list (obj-start obj) (obj-end end)))))
+
   (defun my-lifter (buf &optional bgn end)
     (let ((text (with-current-buffer buf
                   (buffer-substring bgn end))))
@@ -335,27 +342,9 @@ is a way to think rather than a method to implement.
 
   (oboe-blow
    'ignore
-   '(:name my-config :major my-major-mode
-     :lift (lambda (buf) (oboe-blow-lift buf my-lifter))
-     :project (lambda (buf) (oboe-blow-project buf my-projecter))))
-  ```
-
-  Another example for indirect edit minibuffer:
-
-  ``` emacs-lisp
-  (defun minibuffer-oboe-blow ()
-    "Blow the minibuffer to an oboe buffer."
-    (interactive)
-    (letrec ((buf (call-interactively 'oboe-blow)))
-      (letrec ((f (lambda ()
-                    (kill-buffer buf)
-                    (remove-hook 'minibuffer-exit-hook f))))
-        (add-hook 'minibuffer-exit-hook 'f))
-      (select-window (get-buffer-window buf))
-      (with-current-buffer buf
-        (add-hook 'kill-buffer-hook
-                  (lambda () (select-window (minibuffer-window)))
-                  nil t)))
+   '(:class my-config :major my-major-mode
+     :lift (lambda (buf) (oboe-blow-lift buf 'my-lifter 'my-taker))
+     :project (lambda (buf) (oboe-blow-project buf 'my-projecter))))
   ```
 
 ## Integration
@@ -364,9 +353,12 @@ integrate (or be integrated) with other packages. Here are some
 examples:
 
 ### popwin
-Simply set `oboe-default-display-method` to `display-buffer`.
+
+With `popwin-mode` enabled, simply set `oboe-default-display-method` to
+`display-buffer`.
 
 ### ibuffer
+
 You can use ibuffer menu to select buffers for `oboe-lift`.
 
 ``` emacs-lisp
@@ -385,6 +377,7 @@ very enjoyable to have this function added.  You may add some logic
 for sorting buffers after `ibuffer-get-marked-buffers`.
 
 ### centaur-tabs
+
 `centaur-tabs` has a new tab button, which is bound to a tab creation
 function. You can replace that function with `oboe-new`, or, more
 generally, add a right-click menu.
@@ -397,7 +390,7 @@ generally, add a right-click menu.
                   (let* ((sym (car item))
                          (s (symbol-name sym))
                          ;; copy each config for ease to tweak
-                         (l (append '(:name) item nil)))
+                         (l (append '(:class) item nil)))
                     `([,s ,l])))
                 oboe-config-alist)))
 
@@ -416,10 +409,12 @@ You may filter out configurations you don't want to see in menu by
 modifying that `mapcan` clause.
 
 ### consult
-`consult` provides a powerful UI, but most consult buffers are intermediate,
+
+ `consult` provides a powerful UI, but most consult buffers are intermediate,
 they only lives during interaction.  With `oboe-lift` you can make them
 consistent to accumulate your work, with `oboe-pipe` you can collect the output
-and pipe them to another IO command with little code. For example:
+and pipe them to another IO command with little code (much simpler than a custom
+`embark-collect`). For example:
 
 ``` emacs-lisp
 (defun consult-line-lift ()
@@ -431,4 +426,33 @@ and pipe them to another IO command with little code. For example:
   (interactive)
   (with-current-buffer (call-interactively 'oboe-pipe)
     (call-interactively 'consult-keep-lines)))
+```
+
+### markdown-ts-mode
+
+This is a practical example for utilizing the indirect edit power.
+
+```emacs-lisp
+(defun my:markdown-ts-edit-indirect ()
+  "Indirect edit in `markdown-ts-mode' like `org-edit-special'."
+  (interactive)
+  (when markdown-ts-code-block-context-mode
+    (when-let*
+        ((n (treesit-node-at (point) 'markdown))
+         (pn (treesit-parent-until n "\\`fenced_code_block\\'" t))
+         (ln (treesit-search-subtree pn "\\`language\\'"))
+         (lang (treesit-node-text ln))
+         (cn (treesit-search-subtree pn "\\`code_fence_content\\'"))
+         (bgn (treesit-node-start cn))
+         (end (save-excursion
+                (goto-char (treesit-node-end cn))
+                (previous-line)
+                (line-end-position))))
+      (oboe-blow
+       'ignore
+       `(:class blow
+         :name ,(format "Md Src %s[ %s ]" (buffer-name) lang)
+         :major ,(or (assoc lang org-src-lang-modes) 'fundamental-mode)
+         :lift ,(lambda (buf) (oboe-blow-lift buf nil (lambda (_) (list bgn end))))
+         :project oboe-blow-project)))))
 ```

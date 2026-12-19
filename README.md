@@ -121,6 +121,10 @@ I have implemented these keys:
   is `oboe-default-display-method`.  You may tweak it to adapt to you
   window management scheme, e. g. `popwin:popup-buffer`.
 
+- `:cleanup` : A function to be injected in `kill-buffer-hook` of a oboe
+  buffer.  Its default value is `ignore`.  It accepts two arguments,
+  context buffer (maybe dead) and oboe buffer.
+
 - `:assoc-file` : A path as a string.  This allows us to associate
   temporary buffers to files to solve some path env problems when
   loading a project-wide major-mode.  It can also be used for creating
@@ -452,9 +456,9 @@ This is a practical example for utilizing the indirect edit power.
                 (line-end-position))))
       (oboe-blow
        'ignore
-       `(:class blow
-         :name ,(format "Md Src %s[ %s ]" (buffer-name) lang)
-         :major ,(or (assoc lang org-src-lang-modes) 'fundamental-mode)
-         :lift ,(lambda (buf) (oboe-blow-lift buf nil (lambda (_) (list bgn end))))
-         :project oboe-blow-project)))))
+       (oboe-merge-configs
+        'blow
+        `(:name ,(format "Md Src %s[ %s ]" (buffer-name) lang)
+          :major ,(or (assoc lang org-src-lang-modes) 'fundamental-mode)
+          :lift ,(lambda (buf) (oboe-blow-lift buf nil (lambda (_) (list bgn end))))))))))
 ```

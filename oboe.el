@@ -2,7 +2,7 @@
 
 ;; Author: gynamics
 ;; Maintainer: gynamics <gynamics@coldbench.top>
-;; Package-Version: 2.5
+;; Package-Version: 2.6
 ;; Package-Requires: ((emacs "30.1"))
 ;; URL: https://github.com/gynamics/oboe.el
 ;; Keywords: convenience
@@ -102,6 +102,7 @@ Be aware that there may be nil values."
    '(org :major org-mode)
    '(text :major text-mode)
    '(blow
+     :cleanup oboe-blow-cleanup
      :lift oboe-blow-lift
      :project oboe-blow-project))
   "Alist of oboe config, each item value is a plist of key-value pairs.
@@ -113,6 +114,10 @@ Keys:
 
 :display : A function to display given buffer.  Its default value
 is `oboe-default-display-method'.
+
+:cleanup : A function to be injected in `kill-buffer-hook' of a oboe
+buffer.  Its default value is `ignore'.  It accepts two arguments,
+context buffer (maybe dead) and oboe buffer.
 
 :assoc-file : A path as a string.  This allows us to associate temporary
 buffers to files to solve some path env problems when loading a
@@ -270,10 +275,15 @@ Theoretically it won't overflow for normal usage."
   "Create a temporary buffer according to CONFIG."
   (let* ((creator (or (plist-get config :create)
                       oboe-default-create-method))
+         (cleanup (or (plist-get config :cleanup)
+                      'ignore))
+         (ctxt-buf (current-buffer))
          (buf (funcall creator config)))
     (with-current-buffer buf
       (add-hook 'kill-buffer-hook
-                (lambda () (oboe-unregister-buffer (current-buffer)))
+                (lambda ()
+                  (funcall cleanup ctxt-buf buf)
+                  (oboe-unregister-buffer (current-buffer)))
                 0 t)
       (when (and oboe-delete-temp-file-on-kill
                  (and-let* ((path (plist-get config :assoc-file)))
@@ -493,15 +503,22 @@ CTXT-BUF, PIPE-BUF, COMMAND and CONFIG are provided to `oboe-pipe-commit'."
       "Commit: " (propertize oboe-pipe-commit-keybinding 'face 'highlight)
       " Abort: " (propertize oboe-pipe-abort-keybinding 'face 'highlight)
       " Reselect: " (propertize oboe-pipe-reset-keybinding 'face 'highlight)))
+    (setq-local oboe--private-command command)
     (keymap-local-set
      oboe-pipe-commit-keybinding
-     (lambda () (interactive) (oboe-pipe-commit command ctxt-buf pipe-buf config)))
+     (lambda ()
+       (interactive)
+       (oboe-pipe-commit (buffer-local-value 'oboe--private-command pipe-buf)
+                         ctxt-buf pipe-buf config)))
     (keymap-local-set
      oboe-pipe-abort-keybinding
      (lambda () (interactive) (kill-buffer pipe-buf)))
     (keymap-local-set
      oboe-pipe-reset-keybinding
-     (lambda (new-cmd) (interactive "CReselect command: ") (setq command new-cmd)))
+     (lambda (new-cmd)
+       (interactive "CReselect command: ")
+       (with-current-buffer pipe-buf
+         (setq-local oboe--private-command new-cmd))))
     pipe-buf))
 
 ;;;###autoload
@@ -524,6 +541,16 @@ CONFIG is provided to `oboe-new'."
     (if (use-region-p)
         (list (region-beginning) (region-end))
       (list (point) (point)))))
+
+(defun oboe-blow-cleanup (ctxt buf)
+  "Clean up window of BUF, then focus CTXT."
+  (let ((cw (get-buffer-window ctxt))
+        (w (get-buffer-window buf)))
+    (when (and (window-live-p w)
+               (null (window-prev-buffers w)))
+      (delete-window w))
+    (when (window-live-p cw)
+      (select-window cw))))
 
 (defun oboe-blow-lift (buf &optional transformer capturer)
   "Guard and record region in buffer BUF.
@@ -566,14 +593,7 @@ should have the same function prototype as `oboe-blow-capture-region'."
                    (remove-text-properties start end props)))
                (delete-overlay ov)
                (setq oboe-blow--lifted-ovs
-                     (assq-delete-all key oboe-blow--lifted-ovs)))))
-         (let ((cw (get-buffer-window))
-               (w (get-buffer-window buf)))
-           (when (and (window-live-p cw)
-                      (null (window-prev-buffers cw)))
-             (delete-window cw))
-           (when (window-live-p w)
-             (select-window w)))))
+                     (assq-delete-all key oboe-blow--lifted-ovs)))))))
      0 t)))
 
 (defun oboe-blow-project (buf &optional transformer)

@@ -499,7 +499,7 @@ CTXT-BUF, PIPE-BUF, COMMAND and CONFIG are provided to `oboe-pipe-commit'."
      header-line-format
      (concat
       (format "Command: %s " (propertize (help-fns-function-name command)
-                                         'face font-lock-function-name-face))
+                                         'face 'font-lock-function-name-face))
       "Commit: " (propertize oboe-pipe-commit-keybinding 'face 'highlight)
       " Abort: " (propertize oboe-pipe-abort-keybinding 'face 'highlight)
       " Reselect: " (propertize oboe-pipe-reset-keybinding 'face 'highlight)))
@@ -565,7 +565,7 @@ should have the same function prototype as `oboe-blow-capture-region'."
     (let ((region (funcall capturer buf)))
       (apply transformer buf region)
       (with-current-buffer buf
-        (defvar oboe-blow--lifted-ovs nil)
+        (defvar-local oboe-blow--lifted-ovs nil)
         (when-let* ((ov (apply #'make-overlay (append region (list nil t)))))
           (overlay-put ov 'face 'region)
           (overlay-put ov 'keymap
@@ -592,8 +592,8 @@ should have the same function prototype as `oboe-blow-capture-region'."
                  (with-silent-modifications
                    (remove-text-properties start end props)))
                (delete-overlay ov)
-               (setq oboe-blow--lifted-ovs
-                     (assq-delete-all key oboe-blow--lifted-ovs)))))))
+               (setq-local oboe-blow--lifted-ovs
+                           (assq-delete-all key oboe-blow--lifted-ovs)))))))
      0 t)))
 
 (defun oboe-blow-project (buf &optional transformer)

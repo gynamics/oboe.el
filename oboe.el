@@ -2,7 +2,7 @@
 
 ;; Author: gynamics
 ;; Maintainer: gynamics <gynamics@coldbench.top>
-;; Package-Version: 2.4
+;; Package-Version: 2.5
 ;; Package-Requires: ((emacs "30.1"))
 ;; URL: https://github.com/gynamics/oboe.el
 ;; Keywords: convenience
@@ -53,11 +53,9 @@
 
 (defcustom oboe-loaders
   (list
-   '((lambda (f)
-       (when f (funcall f)))
+   '((lambda (f) (when (fboundp f) (funcall f)))
      :major)
-   '((lambda (l)
-       (mapc (lambda (f) (funcall f)) l))
+   '((lambda (l) (mapc (lambda (f) (when (fboundp (funcall f)))) l))
      :minor-list)
    '((lambda (s)
        (cond ((stringp s) (insert s))
@@ -102,7 +100,10 @@ Be aware that there may be nil values."
        (split-window)
        (switch-to-buffer buffer)))
    '(org :major org-mode)
-   '(text :major text-mode))
+   '(text :major text-mode)
+   '(blow
+     :lift oboe-blow-lift
+     :project oboe-blow-project))
   "Alist of oboe config, each item value is a plist of key-value pairs.
 
 Keys:
@@ -356,6 +357,33 @@ config name registered in `oboe-config-alist' or a config plist."
     (oboe-display-buffer buf)
     buf))
 
+(defun oboe-merge-configs (&rest configs)
+  "Make an oboe config merged from more than one oboe CONFIGS.
+Succeeding values will overwrite previous value with the same key."
+  (let ((rc))
+    (mapc (lambda (c)
+            (map-apply (lambda (k v) (setq rc (plist-put rc k v)))
+                       (cond ((null c) c)
+                             ((symbolp c)
+                              (when-let* ((y (assoc c oboe-config-alist)))
+                                (cons :class y)))
+                             ((plistp c) c)
+                             (t (error "Invalid item %s in configs!" c)))))
+          configs)
+    rc))
+
+(defun oboe-superb (configs)
+  "Create a temporary buffer by selecting CONFIGS interactively.
+
+If not called interactively, each item in CONFIGS can be either a symbol
+for the config name registered in `oboe-config-alist' or a config plist."
+  (interactive
+   (list (mapcar #'intern
+                 (completing-read-multiple
+                  "Create a temporary buffer with config(s): "
+                  oboe-config-alist))))
+  (oboe-new (apply #'oboe-merge-configs configs)))
+
 ;;;###autoload
 (defun oboe-recall (config)
   "Recall a buried temporary buffer, bring it to front.
@@ -411,10 +439,10 @@ P. S.  You can lift on one buffer for multiple times."
     buf))
 
 ;;;###autoload
-(defun oboe-menu (config-names)
-  "Display temporary buffers in a menu, filtered by CONFIG-NAMES.
+(defun oboe-menu (config-classes)
+  "Display temporary buffers in a menu, filtered by CONFIG-CLASSES.
 
-If prefix argument is given, prompt for CONFIG-NAMES."
+If prefix argument is given, prompt for CONFIG-CLASSES."
   (interactive
    (list
     (when current-prefix-arg
@@ -428,7 +456,7 @@ If prefix argument is given, prompt for CONFIG-NAMES."
     (hash-table-keys oboe--buffers)
     (lambda (buf)
       (member (gethash buf oboe--buffers)
-              (or config-names (hash-table-keys oboe--classes)))))))
+              (or config-classes (hash-table-keys oboe--classes)))))))
 
 (defcustom oboe-pipe-commit-keybinding "C-c C-c"
   "Default keybinding for `oboe-pipe-commit' in an oboe pipe."
@@ -578,8 +606,10 @@ If double `C-u' prefix is given, prompt for COMMAND, default `ignore'."
              (>= (car current-prefix-arg) 16))
         (read-command "Command: " 'ignore)
       'ignore)
-    (unless current-prefix-arg
-      `(:class blow :major ,major-mode :lift oboe-blow-lift :project oboe-blow-project))))
+    (oboe-merge-configs
+     `(:major ,major-mode)
+     (when current-prefix-arg (oboe-read-config "Oboe config: "))
+     'blow)))
   (let ((ctxt (current-buffer)))
     (oboe-pipe-setup command ctxt (oboe-lift (list ctxt) config) config)))
 

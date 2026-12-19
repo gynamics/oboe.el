@@ -57,6 +57,7 @@ Currently we have these commands:
 - `oboe-menu` filters out temporary buffers in a buffer menu.
 - `oboe-pipe` creates a new temporary buffer then apply a command on it.
 - `oboe-blow` lifts content from current buffer to an oboe pipe, then project it back.
+- `oboe-superb` creates a new temporary buffer using merged configurations.
 
 See their docstring for more information.
 
@@ -307,6 +308,7 @@ rather than a method to implement.
   ```
 
   In this manner, you can also edit the value of arbitrary variable:
+  (this works like `help-fns-edit-variable`)
 
   ```emacs-lisp
   (defun oboe-setf (var)
